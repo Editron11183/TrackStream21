@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TrackStream 2.1</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Syne:wght@400;600;700&display=swap');
+:root {
+ --bg: #EEF2F7;
+ --surface: #FFFFFF;
+ --surface2: #F4F7FB;
+ --border: #CBD5E1;
+ --border2: #E2E8F0;
+ --navy: #0F2144;
+ --navy-bright: #1A3560;
+ --accent: #2563EB;
+ --accent-bright: #3B82F6;
+ --text: #0F172A;
+ --text-dim: #64748B;
+ --green: #16A34A;
+ --red: #DC2626;
+ --gold: #D97706;
+ --mono: 'IBM Plex Mono', monospace;
+ --sans: 'Syne', sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--sans); background: var(--bg); color: var(--text); min-height: 100vh; }
+.shell { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; }
+.sidebar { background: var(--navy); border-right: none; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; }
+.sidebar-brand { padding: 24px 20px 18px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+.brand-logo { width: 36px; height: 36px; background: var(--accent); border-radius: 8px; display: flex; align-items: center; justify-content: center; margin-bottom: 10px; }
+.brand-logo svg { width: 18px; height: 18px; fill: #fff; }
+.brand-name { font-size: 15px; font-weight: 700; color: #fff; }
+.brand-version { font-size: 10px; font-family: var(--mono); color: #60A5FA; margin-top: 2px; letter-spacing: 0.06em; }
+.sidebar-stats { padding: 16px 20px; border-bottom: 1px solid rgba(255,255,255,0.08); display: flex; flex-direction: column; gap: 10px; }
+.stat-row { display: flex; justify-content: space-between; align-items: center; }
+.stat-name { font-size: 10px; color: rgba(255,255,255,0.45); font-family: var(--mono); text-transform: uppercase; letter-spacing: 0.06em; }
+.stat-num { font-size: 13px; font-weight: 700; font-family: var(--mono); color: #fff; }
+.stat-num.loading { color: rgba(255,255,255,0.3); font-weight: 400; }
+.sidebar-nav { padding: 12px 10px; flex: 1; }
+.nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; cursor: pointer; transition: background 0.15s; margin-bottom: 2px; font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.5); }
+.nav-item:hover { background: rgba(255,255,255,0.07); color: #fff; }
+.nav-item.active { background: var(--accent); color: #fff; }
+.nav-icon { font-size: 15px; width: 20px; text-align: center; }
+.sidebar-footer { padding: 14px 20px; border-top: 1px solid rgba(255,255,255,0.08); }
+.conn-status { display: flex; align-items: center; gap: 8px; font-size: 10px; font-family: var(--mono); color: rgba(255,255,255,0.4); }
+.conn-dot { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,0.3); flex-shrink: 0; }
+.conn-dot.ok { background: #4ADE80; }
+.conn-dot.err { background: #F87171; }
+.conn-dot.loading { background: #FCD34D; animation: blink 1.2s ease-in-out infinite; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+.main { display: flex; flex-direction: column; min-height: 100vh; }
+.panel { display: none; flex: 1; padding: 32px 36px; }
+.panel.active { display: flex; flex-direction: column; }
+.panel-header { margin-bottom: 24px; }
+.panel-title { font-size: 20px; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+.panel-sub { font-size: 12px; color: var(--text-dim); }
+.search-box { display: flex; max-width: 520px; margin-bottom: 16px; }
+.search-input { flex: 1; background: var(--surface); border: 1px solid var(--border); border-right: none; border-radius: 10px 0 0 10px; padding: 13px 16px; font-family: var(--mono); font-size: 15px; color: var(--text); outline: none; transition: border-color 0.2s; }
+.search-input::placeholder { color: #94A3B8; }
+.search-input:focus { border-color: var(--accent); }
+.search-btn { background: var(--accent); color: #fff; border: none; border-radius: 0 10px 10px 0; padding: 13px 22px; font-family: var(--sans); font-size: 11px; font-weight: 700; cursor: pointer; text-transform: uppercase; letter-spacing: 0.08em; transition: background 0.2s; }
+.search-btn:hover { background: var(--accent-bright); }
+.search-btn:disabled { background: var(--border); color: var(--text-dim); cursor: not-allowed; }
+.lookup-status { font-size: 11px; font-family: var(--mono); color: var(--text-dim); margin-bottom: 16px; min-height: 16px; }
+.lookup-status.ok { color: var(--green); }
+.lookup-status.err { color: var(--red); }
+.lookup-status.loading { color: var(--gold); }
+.result-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; max-width: 520px; display: none; }
+.result-card.show { display: block; }
+.result-card-head { background: var(--navy); padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.result-status-label { font-size: 11px; font-family: var(--mono); text-transform: uppercase; letter-spacing: 0.1em; }
+.result-status-label.ok { color: #86EFAC; }
+.result-status-label.err { color: #FCA5A5; }
+.result-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+.rbadge { font-size: 10px; font-family: var(--mono); font-weight: 500; padding: 3px 8px; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.05em; }
+.rb-cs { background: #DBEAFE; color: #1E40AF; }
+.rb-cv { background: #D1FAE5; color: #065F46; }
+.rb-thig { background: #EDE9FE; color: #4C1D95; }
+.rb-lst { background: #FEF3C7; color: #92400E; }
+.rb-bay { background: #CFFAFE; color: #164E63; }
+.result-card-body { padding: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.rf { display: flex; flex-direction: column; gap: 3px; }
+.rf.full { grid-column: 1/-1; }
+.rf-label { font-size: 10px; font-family: var(--mono); color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.07em; }
+.rf-val { font-size: 14px; font-weight: 600; color: var(--text); word-break: break-word; }
+.rf-val.mono { font-family: var(--mono); font-weight: 500; font-size: 13px; }
+.rf-val.na { color: var(--text-dim); font-weight: 400; }
+.rf-div { height: 1px; background: var(--border2); grid-column: 1/-1; }
+.upload-zone { border: 2px dashed var(--border); border-radius: 14px; padding: 44px 32px; text-align: center; cursor: pointer; transition: border-color 0.2s, background 0.2s; background: var(--surface); max-width: 560px; margin-bottom: 20px; }
+.upload-zone:hover, .upload-zone.drag { border-color: var(--accent); background: #EFF6FF; }
+.upload-zone-icon { font-size: 38px; margin-bottom: 12px; }
+.upload-zone-title { font-size: 15px; font-weight: 700; color: var(--text); margin-bottom: 6px; }
+.upload-zone-sub { font-size: 12px; color: var(--text-dim); line-height: 1.6; }
+.upload-zone-pill { display: inline-block; margin-top: 12px; background: #DBEAFE; color: var(--accent); font-size: 10px; font-family: var(--mono); padding: 4px 10px; border-radius: 20px; text-transform: uppercase; letter-spacing: 0.07em; }
+input[type=file] { display: none; }
+.scan-progress { display: none; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 32px; max-width: 560px; text-align: center; margin-bottom: 20px; }
+.scan-progress.show { display: block; }
+.scan-spinner { width: 36px; height: 36px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 14px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.scan-stage { font-size: 14px; font-weight: 700; color: var(--text); margin-bottom: 5px; }
+.scan-detail { font-size: 11px; font-family: var(--mono); color: var(--text-dim); }
+.qc-results { display: none; max-width: 900px; }
+.qc-results.show { display: block; }
+.scorecard { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 18px; }
+.sc-val { font-size: 26px; font-weight: 700; font-family: var(--mono); margin-bottom: 4px; }
+.sc-val.blue { color: var(--accent); }
+.sc-val.green { color: var(--green); }
+.sc-val.red { color: var(--red); }
+.sc-val.gold { color: var(--gold); }
+.sc-label { font-size: 10px; color: var(--text-dim); font-family: var(--mono); text-transform: uppercase; letter-spacing: 0.06em; }
+.report-switcher { display: flex; gap: 4px; margin-bottom: 14px; flex-wrap: wrap; }
+.rsw-btn { padding: 7px 16px; border-radius: 7px; font-size: 11px; font-weight: 700; cursor: pointer; border: 1px solid var(--border); background: var(--surface2); color: var(--text-dim); font-family: var(--sans); text-transform: uppercase; letter-spacing: 0.05em; transition: all 0.15s; }
+.rsw-btn:hover { color: var(--text); }
+.rsw-btn.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+.report-view { display: none; }
+.report-view.active { display: block; }
+.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; max-height: 420px; overflow-y: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+thead th { background: var(--surface2); padding: 9px 12px; text-align: left; font-family: var(--mono); font-size: 10px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.06em; border-bottom: 1px solid var(--border); position: sticky; top: 0; }
+tbody td { padding: 9px 12px; border-bottom: 1px solid var(--border2); font-family: var(--mono); font-size: 11px; color: var(--text); vertical-align: top; }
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover td { background: var(--surface2); }
+tbody tr.flagrow td { background: #FEF2F2; }
+tbody tr.flagrow:hover td { background: #FEE2E2; }
+tbody tr.duperow td { background: #FFFBEB; }
+tbody tr.duperow:hover td { background: #FEF3C7; }
+.pill { display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 10px; font-weight: 500; }
+.pill-match { background: #DCFCE7; color: #166534; }
+.pill-miss { background: #FEE2E2; color: #991B1B; }
+.pill-dupe { background: #FEF3C7; color: #92400E; }
+.empty-state { text-align: center; padding: 24px; color: var(--green); font-family: var(--mono); font-size: 11px; }
+.qc-actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+.action-btn { padding: 10px 20px; border-radius: 8px; font-size: 11px; font-weight: 700; cursor: pointer; border: 1px solid var(--border); background: var(--surface2); color: var(--text); font-family: var(--sans); text-transform: uppercase; letter-spacing: 0.05em; transition: all 0.15s; }
+.action-btn:hover { border-color: var(--accent); color: var(--accent); }
+.action-btn.primary { background: var(--navy); border-color: var(--navy); color: #fff; }
+.action-btn.primary:hover { background: var(--navy-bright); }
+.action-btn.gold { background: var(--gold); border-color: var(--gold); color: #fff; }
+.action-btn.gold:hover { opacity: 0.85; }
+#key-setup input { width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-family: var(--mono); font-size: 11px; color: #fff; outline: none; margin-bottom: 6px; background: rgba(255,255,255,0.08); }
+#key-setup button { width: 100%; background: var(--accent); color: #fff; border: none; border-radius: 6px; padding: 8px; font-family: var(--sans); font-size: 11px; font-weight: 700; cursor: pointer; text-transform: uppercase; letter-spacing: 0.05em; }
+/* RUN LIST MATCHER */
+.rl-zone-badge { display: inline-flex; align-items: center; gap: 10px; background: var(--navy); border-radius: 8px; padding: 10px 18px; margin-bottom: 16px; font-size: 12px; font-family: var(--mono); }
+.rl-zone-label { font-weight: 700; color: #60A5FA; }
+.rl-zone-codes { color: rgba(255,255,255,0.5); font-size: 11px; }
+.rl-scorecards { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; margin-bottom: 20px; max-width: 480px; }
+.rl-table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; max-height: 520px; overflow-y: auto; max-width: 1050px; }
+.rl-results { display: none; }
+.rl-results.show { display: block; }
+tbody tr.rl-unmatched td { background: #FEF2F2; color: var(--red); }
+tbody tr.rl-unmatched:hover td { background: #FEE2E2; }
+tbody tr.rl-matched td { background: #F0FDF4; }
+tbody tr.rl-matched:hover td { background: #DCFCE7; }
+@media print {
+ .sidebar,.qc-actions,.rl-actions { display:none!important; }
+ .shell { display:block; }
+ .panel { display:block!important; padding:0; }
+ .table-wrap,.rl-table-wrap { max-height:none; overflow:visible; }
+ body { background:white; }
+ tbody tr.rl-unmatched td { background:#FEE2E2!important; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+ tbody tr.rl-matched td { background:#DCFCE7!important; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+}
+</style>
+</head>
+<body>
+<div class="shell">
+ <aside class="sidebar">
+  <div class="sidebar-brand">
+   <div class="brand-logo">
+    <svg viewBox="0 0 24 24"><path d="M3 5a2 2 0 012-2h2.5a1 1 0 01.95.68l1.2 3.6a1 1 0 01-.23 1.03l-1.5 1.5a11 11 0 005.27 5.27l1.5-1.5a1 1 0 011.03-.23l3.6 1.2A1 1 0 0121 16.5V19a2 2 0 01-2 2h-1C8.16 21 3 15.84 3 9V8a2 2 0 010-.5V5z"/></svg>
+   </div>
+   <div class="brand-name">TrackStream</div>
+   <div class="brand-version">V2.1 · THIG · LST · BAY</div>
+  </div>
+  <div class="sidebar-stats">
+   <div class="stat-row"><span class="stat-name">Total Records</span><span class="stat-num loading" id="s-total">—</span></div>
+   <div class="stat-row"><span class="stat-name">CallSource</span><span class="stat-num loading" id="s-cs">—</span></div>
+   <div class="stat-row"><span class="stat-name">Convirza</span><span class="stat-num loading" id="s-cv">—</span></div>
+  </div>
+  <nav class="sidebar-nav">
+   <div class="nav-item active" onclick="showPanel('lookup')" id="nav-lookup"><span class="nav-icon">🔍</span><span>Lookup</span></div>
+   <div class="nav-item" onclick="showPanel('qc')" id="nav-qc"><span class="nav-icon">📋</span><span>Booklet QC</span></div>
+   <div class="nav-item" onclick="showPanel('rl')" id="nav-rl"><span class="nav-icon">📄</span><span>Run List Matcher</span></div>
+  </nav>
+  <div class="sidebar-footer">
+   <div class="conn-status" style="margin-bottom:10px">
+    <div class="conn-dot loading" id="conn-dot"></div>
+    <span id="conn-label">Connecting...</span>
+   </div>
+   <div id="key-setup" style="display:none">
+    <div style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:rgba(255,255,255,0.4);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px">Anthropic API Key</div>
+    <input type="password" id="claude-key-input" placeholder="sk-ant-api03-..." />
+    <button onclick="saveClaudeKey()">Save Key</button>
+   </div>
+  </div>
+ </aside>
+
+ <main class="main">
+
+  <!-- LOOKUP -->
+  <section class="panel active" id="panel-lookup">
+   <div class="panel-header"><div class="panel-title">Number Lookup</div><div class="panel-sub">Search across all books and platforms instantly</div></div>
+   <div class="search-box">
+    <input type="text" class="search-input" id="inp" placeholder="Enter tracking number..." maxlength="20" />
+    <button class="search-btn" id="btn" disabled>Lookup</button>
+   </div>
+   <div class="lookup-status loading" id="status">Loading records...</div>
+   <div class="result-card" id="result">
+    <div class="result-card-head">
+     <span class="result-status-label ok" id="found-label">● MATCH FOUND</span>
+     <div class="result-badges" id="badges"></div>
+    </div>
+    <div class="result-card-body" id="result-body"></div>
+   </div>
+  </section>
+
+  <!-- BOOKLET QC -->
+  <section class="panel" id="panel-qc">
+   <div class="panel-header"><div class="panel-title">Booklet QC Scanner</div><div class="panel-sub">Claude Vision reads every page — text and image layers</div></div>
+   <div class="upload-zone" id="upload-zone" onclick="document.getElementById('pdf-file').click()">
+    <div class="upload-zone-icon">📄</div>
+    <div class="upload-zone-title">Upload Booklet PDF</div>
+    <div class="upload-zone-sub">Drop your THIG, LST, or BAY booklet here<br>All pages scanned automatically</div>
+    <div class="upload-zone-pill">Powered by Claude Vision</div>
+   </div>
+   <input type="file" id="pdf-file" accept=".pdf" />
+   <div class="scan-progress" id="scan-progress"><div class="scan-spinner"></div><div class="scan-stage" id="scan-stage">Uploading PDF...</div><div class="scan-detail" id="scan-detail">Preparing file</div></div>
+   <div class="qc-results" id="qc-results">
+    <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:20px">
+     <div class="scorecard"><div class="sc-val blue" id="qc-total">0</div><div class="sc-label">Total Found</div></div>
+     <div class="scorecard"><div class="sc-val green" id="qc-matched">0</div><div class="sc-label">Matched</div></div>
+     <div class="scorecard"><div class="sc-val red" id="qc-notfound">0</div><div class="sc-label">Not Found</div></div>
+     <div class="scorecard"><div class="sc-val gold" id="qc-flags">0</div><div class="sc-label">Flags</div></div>
+     <div class="scorecard"><div class="sc-val" style="color:#64748B" id="qc-blank">0</div><div class="sc-label">Blank Pages</div></div>
+    </div>
+    <div class="report-switcher">
+     <button class="rsw-btn active" onclick="switchReport('all')">Full Report</button>
+     <button class="rsw-btn" onclick="switchReport('notfound')">✕ Not Found</button>
+     <button class="rsw-btn" onclick="switchReport('mismatch')">⚠ Mismatches</button>
+     <button class="rsw-btn" onclick="switchReport('dupenum')">⚠ Dup. Numbers</button>
+     <button class="rsw-btn" onclick="switchReport('dupead')">⚠ Dup. Ads</button>
+     <button class="rsw-btn" onclick="switchReport('blank')">⬜ Blank Pages</button>
+    </div>
+    <div class="report-view active" id="report-all"><div class="table-wrap"><table><thead><tr><th>Page</th><th>Number</th><th>Status</th><th>Customer</th><th>Trade</th><th>Zone</th><th>Book</th><th>Platform</th></tr></thead><tbody id="tbody-all"></tbody></table></div></div>
+    <div class="report-view" id="report-notfound"><div class="table-wrap"><table><thead><tr><th>Page</th><th>Number</th><th>Note</th></tr></thead><tbody id="tbody-notfound"></tbody></table></div></div>
+    <div class="report-view" id="report-mismatch"><div class="table-wrap"><table><thead><tr><th>Page</th><th>Number</th><th>Ad Shows</th><th>DB Has</th></tr></thead><tbody id="tbody-mismatch"></tbody></table></div></div>
+    <div class="report-view" id="report-dupenum"><div class="table-wrap"><table><thead><tr><th>Number</th><th>Customer</th><th>Pages</th></tr></thead><tbody id="tbody-dupenum"></tbody></table></div></div>
+    <div class="report-view" id="report-dupead"><div class="table-wrap"><table><thead><tr><th>Customer</th><th>Trade</th><th>Pages / Numbers</th></tr></thead><tbody id="tbody-dupead"></tbody></table></div></div>
+    <div class="report-view" id="report-blank"><div class="table-wrap"><table><thead><tr><th>Page</th><th>Note</th></tr></thead><tbody id="tbody-blank"></tbody></table></div></div>
+    <div class="qc-actions">
+     <button class="action-btn gold" onclick="exportAll()">Export All Reports</button>
+     <button class="action-btn primary" onclick="exportCurrent()">Export Current View</button>
+     <button class="action-btn" onclick="resetQC()">Scan Another</button>
+    </div>
+   </div>
+  </section>
+
+  <!-- RUN LIST MATCHER -->
+  <section class="panel" id="panel-rl">
+   <div class="panel-header"><div class="panel-title">Run List Matcher</div><div class="panel-sub">Zone auto-detected from PDF header — tracking numbers matched by zone and area code</div></div>
+   <div class="upload-zone" id="rl-upload-zone" onclick="document.getElementById('rl-pdf').click()">
+    <div class="upload-zone-icon">📋</div>
+    <div class="upload-zone-title">Upload Run List PDF</div>
+    <div class="upload-zone-sub">Zone detected from header (e.g. C - VTR, H - NOC)<br>Each customer + trade matched to correct tracking number</div>
+    <div class="upload-zone-pill">Zone + Area Code Filtered</div>
+   </div>
+   <input type="file" id="rl-pdf" accept=".pdf" />
+   <div class="scan-progress" id="rl-progress"><div class="scan-spinner"></div><div class="scan-stage" id="rl-stage">Reading PDF...</div><div class="scan-detail" id="rl-detail">Detecting zone and parsing rows</div></div>
+   <div class="rl-results" id="rl-results">
+    <div class="rl-zone-badge">
+     <span style="color:rgba(255,255,255,0.5);font-size:11px">ZONE</span>
+     <span class="rl-zone-label" id="rl-zone-label">—</span>
+     <span class="rl-zone-codes" id="rl-zone-codes"></span>
+    </div>
+    <div class="rl-scorecards">
+     <div class="scorecard"><div class="sc-val green" id="rl-sc-matched">0</div><div class="sc-label">Matched</div></div>
+     <div class="scorecard"><div class="sc-val red" id="rl-sc-unmatched">0</div><div class="sc-label">No Match</div></div>
+     <div class="scorecard"><div class="sc-val blue" id="rl-sc-total">0</div><div class="sc-label">Total Rows</div></div>
+    </div>
+    <div class="rl-table-wrap">
+     <table>
+      <thead><tr><th>Customer</th><th>Trade</th><th>Size</th><th>Tracking #</th><th>Target #</th><th>Zone</th><th>Platform</th><th>Notes</th></tr></thead>
+      <tbody id="rl-tbody"></tbody>
+     </table>
+    </div>
+    <div class="qc-actions rl-actions" style="margin-top:14px">
+     <button class="action-btn gold" onclick="rlExportCSV()">Export CSV</button>
+     <button class="action-btn primary" onclick="window.print()">Save as PDF</button>
+     <button class="action-btn" onclick="resetRL()">Load Another</button>
+    </div>
+   </div>
+  </section>
+
+ </main>
+</div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+var BACKEND = 'https://script.google.com/macros/s/AKfycbyHkfJNsnFVNAkYLBOnsF4hNUCQ2l0DtiUS8eRBVdp7V5K1cwlIxKFh2xoWgCUSDPnkRw/exec';
+var CLAUDE_KEY = localStorage.getItem('ts2_claude_key') || '';
+var records = [], ready = false;
+var baseResults=[], notFoundResults=[], mismatchResults=[], dupeNumResults=[], dupeAdResults=[], blankPageResults=[];
+var currentReport='all';
+var rlMatchResults=[], rlZone=null;
+
+// ── ZONE MAP ──────────────────────────────────────────────────────────────
+// Zone map per THIG Zone and Area Code Reference document
+// AMBIGUOUS area codes NOT used as standalone keys:
+//   626 = B/SGV and E/SGV2   |   310/424 = D/SBY and G/WLA
+//   818/747 = Ae/SFE and Aw/SFW   |   909 = L/INL and LST/909
+var ZONE_MAP = [
+ // ── THIG ZONES ── (longer/more specific keys first)
+ // Ae / SFE — San Fernando East — 818/747
+ { keys:['SFE','AE/SFE','AE - SFE','AE SFE','ZONE AE'],
+   zoneCodes:['Ae','SFE','Ae/SFE','AE','AE/SFE'],
+   areaCodes:['818','747'], label:'Ae / SFE' },
+ // Aw / SFW — San Fernando West — 818/747
+ { keys:['SFW','AW/SFW','AW - SFW','AW SFW','ZONE AW'],
+   zoneCodes:['Aw','SFW','Aw/SFW','AW','AW/SFW'],
+   areaCodes:['818','747'], label:'Aw / SFW' },
+ // E / SGV2 — San Gabriel Valley 2 — 626 (before B/SGV)
+ { keys:['SGV2','E/SGV2','E - SGV2','E SGV2','ZONE E'],
+   zoneCodes:['E','SGV2','E/SGV2'],
+   areaCodes:['626'], label:'E / SGV2' },
+ // B / SGV — San Gabriel Valley — 626
+ { keys:['SGV','B/SGV','B - SGV','B SGV','ZONE B'],
+   zoneCodes:['B','SGV','B/SGV'],
+   areaCodes:['626'], label:'B / SGV' },
+ // C / VTR — Ventura — 805 (unique, 805 safe as key)
+ { keys:['VTR','C/VTR','C - VTR','C VTR','ZONE C','805'],
+   zoneCodes:['C','VTR','C/VTR'],
+   areaCodes:['805'], label:'C / VTR' },
+ // D / SBY — South Bay — 310/424 (ambiguous with G/WLA)
+ { keys:['D/SBY','D - SBY','D SBY','ZONE D'],
+   zoneCodes:['D','SBY','D/SBY'],
+   areaCodes:['310','424'], label:'D / SBY' },
+ // F / ESD — East Side — 562 (unique, 562 safe as key)
+ { keys:['ESD','F/ESD','F - ESD','F ESD','ZONE F','562'],
+   zoneCodes:['F','ESD','F/ESD'],
+   areaCodes:['562'], label:'F / ESD' },
+ // G / WLA — West LA — 310/424 (ambiguous with D/SBY)
+ { keys:['WLA','G/WLA','G - WLA','G WLA','ZONE G'],
+   zoneCodes:['G','WLA','G/WLA'],
+   areaCodes:['310','424'], label:'G / WLA' },
+ // H / NOC — North Orange County — 714 (unique)
+ { keys:['NOC','H/NOC','H - NOC','H NOC','ZONE H','714'],
+   zoneCodes:['H','NOC','H/NOC'],
+   areaCodes:['714'], label:'H / NOC' },
+ // I / SCV — Santa Clarita Valley — 661 (unique)
+ { keys:['SCV','I/SCV','I - SCV','I SCV','ZONE I','661'],
+   zoneCodes:['I','SCV','I/SCV'],
+   areaCodes:['661'], label:'I / SCV' },
+ // J / SOC — South Orange County — 949 (unique)
+ { keys:['SOC','J/SOC','J - SOC','J SOC','ZONE J','949'],
+   zoneCodes:['J','SOC','J/SOC'],
+   areaCodes:['949'], label:'J / SOC' },
+ // K / NSD — San Diego — 760 (unique)
+ { keys:['NSD','K/NSD','K - NSD','K NSD','ZONE K','760'],
+   zoneCodes:['K','NSD','K/NSD'],
+   areaCodes:['760'], label:'K / NSD' },
+ // L / INL — Inland Empire — 909 (ambiguous with LST/909; use abbreviation)
+ { keys:['INL','L/INL','L - INL','L INL','ZONE L'],
+   zoneCodes:['L','INL','L/INL'],
+   areaCodes:['909'], label:'L / INL' },
+ // M / RVS — Riverside — 951 (unique)
+ { keys:['RVS','M/RVS','M - RVS','M RVS','ZONE M','951'],
+   zoneCodes:['M','RVS','M/RVS'],
+   areaCodes:['951'], label:'M / RVS' },
+ // ── THIG BAY AREA ──
+ // A(BA) / PNS — Peninsula — 650 (unique)
+ { keys:['A(BA)','PNS','A(BA)/PNS','A(BA) - PNS','A(BA) PNS','650'],
+   zoneCodes:['A(BA)','PNS','A(BA)/PNS'],
+   areaCodes:['650'], label:'BAY A / PNS' },
+ // B(BA) / SBY — South Bay — 408 (unique)
+ { keys:['B(BA)','B(BA)/SBY','B(BA) - SBY','B(BA) SBY','408'],
+   zoneCodes:['B(BA)','B(BA)/SBY'],
+   areaCodes:['408'], label:'BAY B / SBY' },
+ // C(BA) / EBY — East Bay — 510 (unique)
+ { keys:['C(BA)','EBY','C(BA)/EBY','C(BA) - EBY','C(BA) EBY','510'],
+   zoneCodes:['C(BA)','EBY','C(BA)/EBY'],
+   areaCodes:['510'], label:'BAY C / EBY' },
+ // D(BA) / NBY — North Bay — 925 (unique)
+ { keys:['D(BA)','NBY','D(BA)/NBY','D(BA) - NBY','D(BA) NBY','925'],
+   zoneCodes:['D(BA)','NBY','D(BA)/NBY'],
+   areaCodes:['925'], label:'BAY D / NBY' },
+ // ── LST ZONES ── (LST prefix required to separate from THIG)
+ { keys:['LST 818','LST/818','LST-818','LST818'],
+   zoneCodes:['818','LST/818'], areaCodes:['818'], label:'LST / 818' },
+ { keys:['LST 626','LST/626','LST-626','LST626'],
+   zoneCodes:['626','LST/626'], areaCodes:['626'], label:'LST / 626' },
+ { keys:['LST 909','LST/909','LST-909','LST909'],
+   zoneCodes:['909','LST/909'], areaCodes:['909'], label:'LST / 909' },
+ { keys:['LST 562','LST/562','LST-562','LST562'],
+   zoneCodes:['562','LST/562'], areaCodes:['562'], label:'LST / 562' },
+];
+
+function detectZone(text){
+ // Normalize: uppercase, replace dashes/em-dashes with space
+ var t = text.toUpperCase().replace(/[—–\-]/g,' ').replace(/\s+/g,' ').trim();
+ for(var i=0; i<ZONE_MAP.length; i++){
+  var z=ZONE_MAP[i];
+  for(var j=0; j<z.keys.length; j++){
+   var key=z.keys[j].toUpperCase().replace(/[—–\-]/g,' ');
+   // Short keys (<=3 chars): require word boundary to avoid false matches
+   if(key.replace(/\s/g,'').length<=3){
+    var escaped=key.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    var re=new RegExp('(?:^|[\\s/(])'+escaped+'(?:[\\s/)]|$)');
+    if(re.test(t)) return z;
+   } else {
+    if(t.indexOf(key)>-1) return z;
+   }
+  }
+ }
+ return null;
+}
+
+// ── HELPERS ───────────────────────────────────────────────────────────────
+function norm(n){ return (n||'').replace(/\D/g,'').slice(-10); }
+function fmtPhone(n){ return String(n).replace(/(\d{3})(\d{3})(\d{4})/,'($1) $2-$3'); }
+function esc(s){ return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function setStat(id,v){ var e=document.getElementById(id); e.textContent=v.toLocaleString(); e.classList.remove('loading'); }
+function setConn(s,m){ document.getElementById('conn-dot').className='conn-dot '+s; document.getElementById('conn-label').textContent=m; }
+function setLookupStatus(m,c){ var s=document.getElementById('status'); s.textContent=m; s.className='lookup-status'+(c?' '+c:''); }
+function normName(s){ return (s||'').toUpperCase().replace(/\b(INC|LLC|LTD|CO|CORP|DBA|THE|AND|&|\/|FHR)\b/g,'').replace(/[^A-Z0-9]/g,' ').replace(/\s+/g,' ').trim(); }
+function wordMatch(a,b){ var wa=normName(a).split(' ').filter(function(w){return w.length>2;}); var wb=normName(b).split(' ').filter(function(w){return w.length>2;}); return wa.some(function(w){return wb.indexOf(w)>-1;}); }
+function normTrade(s){ return (s||'').toUpperCase().replace(/[^A-Z0-9]/g,' ').replace(/\s+/g,' ').trim(); }
+function tradeMatch(a,b){ var ta=normTrade(a); var tb=normTrade(b); if(!ta||!tb) return false; if(ta===tb) return true; var wa=ta.split(' ').filter(function(w){return w.length>2;}); var wb=tb.split(' ').filter(function(w){return w.length>2;}); return wa.some(function(w){return tb.indexOf(w)>-1;})||wb.some(function(w){return ta.indexOf(w)>-1;}); }
+
+function showPanel(p){ document.querySelectorAll('.panel').forEach(function(e){ e.classList.remove('active'); }); document.querySelectorAll('.nav-item').forEach(function(e){ e.classList.remove('active'); }); document.getElementById('panel-'+p).classList.add('active'); document.getElementById('nav-'+p).classList.add('active'); }
+function switchReport(t){ currentReport=t; document.querySelectorAll('.rsw-btn').forEach(function(b){ b.classList.remove('active'); }); event.currentTarget.classList.add('active'); document.querySelectorAll('.report-view').forEach(function(v){ v.classList.remove('active'); }); document.getElementById('report-'+t).classList.add('active'); }
+
+// ── LOOKUP ────────────────────────────────────────────────────────────────
+var inp=document.getElementById('inp'),btn=document.getElementById('btn');
+var resultEl=document.getElementById('result'),foundLabel=document.getElementById('found-label');
+var badgesEl=document.getElementById('badges'),bodyEl=document.getElementById('result-body');
+function rbadge(t,c){ var b=document.createElement('span'); b.className='rbadge '+c; b.textContent=t; return b; }
+function rfield(l,v,m,f){ var d=document.createElement('div'); d.className='rf'+(f?' full':''); d.innerHTML='<div class="rf-label">'+l+'</div><div class="rf-val'+(m?' mono':'')+(!v||v==='N/A'?' na':'')+'">'+( v||'N/A')+'</div>'; return d; }
+function rdiv(){ var d=document.createElement('div'); d.className='rf-div'; return d; }
+function showResult(r){ resultEl.classList.add('show'); badgesEl.innerHTML=''; bodyEl.innerHTML=''; var plat=(r.platform||'').toUpperCase(),book=(r.book||'').toUpperCase(); foundLabel.className='result-status-label ok'; foundLabel.textContent='● MATCH FOUND'; badgesEl.appendChild(rbadge(plat||'CALLSOURCE',plat==='CONVIRZA'?'rb-cv':'rb-cs')); if(book==='THIG') badgesEl.appendChild(rbadge('THIG','rb-thig')); else if(book==='LST') badgesEl.appendChild(rbadge('LST','rb-lst')); else if(book==='BAY') badgesEl.appendChild(rbadge('BAY','rb-bay')); bodyEl.appendChild(rfield('Tracking Number',r.tracking_number,true)); bodyEl.appendChild(rfield('Zone',r.zone,true)); bodyEl.appendChild(rdiv()); bodyEl.appendChild(rfield('Customer',r.customer,false)); bodyEl.appendChild(rfield('Trade',r.trade,false)); bodyEl.appendChild(rfield('Target Number',r.target_number,true)); bodyEl.appendChild(rfield('Source',r.source,true)); if(plat==='CONVIRZA'){ bodyEl.appendChild(rdiv()); bodyEl.appendChild(rfield('Convirza TN ID',r.convirza_tn_id,true)); bodyEl.appendChild(rfield('TN Name',r.convirza_tn_name,false)); bodyEl.appendChild(rfield('Campaign',r.convirza_campaign,false)); bodyEl.appendChild(rfield('Status',r.convirza_status,false)); } }
+function showNotFound(num){ resultEl.classList.add('show'); badgesEl.innerHTML=''; bodyEl.innerHTML=''; foundLabel.className='result-status-label err'; foundLabel.textContent='✕ NOT FOUND'; bodyEl.appendChild(rfield('Searched',num,true,true)); }
+function doLookup(){ if(!ready) return; var raw=inp.value.trim(); if(!raw) return; var d=norm(raw); if(d.length<7){ setLookupStatus('Enter at least 7 digits','err'); return; } var m=records.filter(function(r){ return norm(r.tracking_number)===d; })[0]; if(m){ setLookupStatus('Match found — '+d,'ok'); showResult(m); } else { setLookupStatus('No record found for '+d,'err'); showNotFound(d); } }
+inp.addEventListener('keydown',function(e){ if(e.key==='Enter') doLookup(); });
+btn.addEventListener('click',doLookup);
+inp.addEventListener('input',function(){ if(ready){ resultEl.classList.remove('show'); setLookupStatus('Ready — '+records.length.toLocaleString()+' records loaded','ok'); }});
+
+// ── BOOKLET QC ────────────────────────────────────────────────────────────
+var uploadZone=document.getElementById('upload-zone'),pdfFile=document.getElementById('pdf-file');
+uploadZone.addEventListener('dragover',function(e){ e.preventDefault(); uploadZone.classList.add('drag'); });
+uploadZone.addEventListener('dragleave',function(){ uploadZone.classList.remove('drag'); });
+uploadZone.addEventListener('drop',function(e){ e.preventDefault(); uploadZone.classList.remove('drag'); if(e.dataTransfer.files[0]) startScan(e.dataTransfer.files[0]); });
+pdfFile.addEventListener('change',function(){ if(pdfFile.files[0]) startScan(pdfFile.files[0]); });
+function setScanState(s,d){ document.getElementById('scan-stage').textContent=s; document.getElementById('scan-detail').textContent=d; }
+async function startScan(file){ if(!ready){ alert('Records still loading — try again in a moment.'); return; } if(!CLAUDE_KEY){ alert('Please enter your Anthropic API key in the sidebar first.'); return; } uploadZone.style.display='none'; document.getElementById('qc-results').classList.remove('show'); document.getElementById('scan-progress').classList.add('show'); setScanState('Reading PDF...',(file.size/1024/1024).toFixed(1)+' MB'); try { var base64=await new Promise(function(resolve,reject){ var reader=new FileReader(); reader.onload=function(e){ resolve(e.target.result.split(',')[1]); }; reader.onerror=reject; reader.readAsDataURL(file); }); setScanState('Claude is reading the booklet...','Analyzing all pages — this may take 30–60 seconds'); var response=await fetch('https://api.anthropic.com/v1/messages',{ method:'POST', headers:{'Content-Type':'application/json','x-api-key':CLAUDE_KEY,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'}, body:JSON.stringify({ model:'claude-haiku-4-5-20251001', max_tokens:8096, messages:[{ role:'user', content:[{ type:'document', source:{ type:'base64', media_type:'application/pdf', data:base64 }},{ type:'text', text:'This is an advertising booklet PDF. Go through every single page carefully. Pages may contain multiple ads including half-page ads — treat each ad as separate. Page 1 is always the cover page — do NOT include it in blank_pages. For each ad found, extract: the phone number, the page number, the business name shown in the ad (use the primary business/company name exactly as it appears, consistently — if the same business appears on multiple pages use the exact same name each time), and the trade or service type shown in the ad (e.g. Plumbing, Roofing, HVAC, Electrical, Landscaping, etc). Also identify any pages (other than page 1) that appear blank or contain no ad content at all. Return ONLY a valid JSON object with two keys, nothing else: {"ads":[{"page":2,"number":"4081234567","ad_name":"Acme Plumbing","ad_trade":"Plumbing"},{"page":3,"number":"8185556789","ad_name":"Smith Roofing","ad_trade":"Roofing"}],"blank_pages":[5,18]}. Rules: 10-digit US numbers only digits only no formatting, include every ad on every page, do not skip any pages or ads, blank_pages is an array of page numbers that had no ad content (never include page 1), do not include any explanation.' }]}]})}); var json=await response.json(); if(json.error) throw new Error(json.error.message||JSON.stringify(json.error)); var text=json.content&&json.content[0]?json.content[0].text:'{}'; text=text.replace(/```json|```/g,'').trim(); var parsed=JSON.parse(text); var adsData=Array.isArray(parsed)?parsed:(parsed.ads||[]); var blankData=Array.isArray(parsed)?[]:(parsed.blank_pages||[]); document.getElementById('scan-progress').classList.remove('show'); runChecks(adsData,blankData); } catch(err){ document.getElementById('scan-progress').classList.remove('show'); uploadZone.style.display='block'; alert('Scan failed: '+err.message); } }
+function checkBase(data){ baseResults=[]; data.forEach(function(item){ var num=String(item.number).replace(/\D/g,''); if(num.length!==10) return; var rec=records.filter(function(r){ return norm(r.tracking_number)===norm(num); })[0]; baseResults.push({ page:item.page, num:num, ad_name:item.ad_name||'', ad_trade:item.ad_trade||'', status:rec?'MATCH':'NOT FOUND', rec:rec||null }); }); }
+function checkNotFound(){ notFoundResults=baseResults.filter(function(r){ return r.status==='NOT FOUND'; }); }
+function checkMismatch(){ mismatchResults=[]; baseResults.forEach(function(r){ if(r.status!=='MATCH'||!r.rec) return; var adName=r.ad_name.toUpperCase().trim(); var adTrade=r.ad_trade.toUpperCase().trim(); if(!adName||!adTrade) return; var dbName=(r.rec.customer||'').toUpperCase().trim(); var dbTrade=(r.rec.trade||'').toUpperCase().trim(); var dbWords=dbName.split(/\s+/).filter(function(w){ return w.length>2; }); var adWords=adName.split(/\s+/).filter(function(w){ return w.length>2; }); var nameMatch=dbWords.some(function(w){ return adName.indexOf(w)>-1; })||adWords.some(function(w){ return dbName.indexOf(w)>-1; })||adName.indexOf(dbName)>-1||dbName.indexOf(adName)>-1; var tradeMatch2=dbTrade.indexOf(adTrade)>-1||adTrade.indexOf(dbTrade)>-1||adTrade.split(/\s+/).some(function(w){ return w.length>2&&dbTrade.indexOf(w)>-1; })||dbTrade.split(/\s+/).some(function(w){ return w.length>2&&adTrade.indexOf(w)>-1; }); if(!nameMatch&&!tradeMatch2){ mismatchResults.push({ page:r.page, num:r.num, ad_name:r.ad_name, ad_trade:r.ad_trade, db_name:r.rec.customer, db_trade:r.rec.trade }); } }); }
+function checkDupeNumbers(){ dupeNumResults=[]; var numMap={}; baseResults.forEach(function(r){ if(r.status!=='MATCH') return; if(!numMap[r.num]) numMap[r.num]={ customer:r.rec?r.rec.customer:'—', pages:[] }; if(numMap[r.num].pages.indexOf(r.page)===-1) numMap[r.num].pages.push(r.page); }); Object.keys(numMap).forEach(function(num){ if(numMap[num].pages.length>1){ dupeNumResults.push({ num:num, customer:numMap[num].customer, pages:numMap[num].pages }); } }); }
+function normAdName(name){ return (name||'').toUpperCase().replace(/\b(INC|LLC|LTD|CO|CORP|DBA|THE|&|AND)\b/g,'').replace(/[^A-Z0-9]/g,' ').replace(/\s+/g,' ').trim(); }
+function checkDupeAds(){ dupeAdResults=[]; var adMap={}; baseResults.forEach(function(r){ var rawName=normAdName(r.ad_name); var rawTrade=(r.ad_trade||'').toUpperCase().trim(); if(!rawName||!rawTrade) return; var key=rawName+'|'+rawTrade; var displayName=(r.rec&&r.rec.customer)?r.rec.customer:r.ad_name; var displayTrade=(r.rec&&r.rec.trade)?r.rec.trade:r.ad_trade; if(!adMap[key]) adMap[key]={ customer:displayName, trade:displayTrade, entries:[] }; var exists=adMap[key].entries.filter(function(e){ return e.page===r.page&&e.num===r.num; }).length>0; if(!exists) adMap[key].entries.push({ page:r.page, num:r.num, status:r.status }); }); Object.keys(adMap).forEach(function(key){ if(adMap[key].entries.length>1) dupeAdResults.push(adMap[key]); }); }
+function checkBlankPages(blankData){ blankPageResults=(blankData||[]).map(function(p){ return { page:p }; }); }
+function runChecks(data,blankData){ data.sort(function(a,b){ return a.page-b.page; }); checkBase(data); checkNotFound(); checkMismatch(); checkDupeNumbers(); checkDupeAds(); checkBlankPages(blankData); renderAll(); }
+function renderAll(){ var matched=baseResults.filter(function(r){ return r.status==='MATCH'; }).length; var notfound=notFoundResults.length; var flags=mismatchResults.length+dupeNumResults.length+dupeAdResults.length; var blanks=blankPageResults.filter(function(r){ return r.page!==1; }).length; document.getElementById('qc-total').textContent=baseResults.length; document.getElementById('qc-matched').textContent=matched; document.getElementById('qc-notfound').textContent=notfound; document.getElementById('qc-flags').textContent=flags; var blankEl=document.getElementById('qc-blank'); blankEl.textContent=blanks; blankEl.style.color=blanks>0?'#64748B':'var(--green)'; var tbAll=document.getElementById('tbody-all'); tbAll.innerHTML=''; baseResults.forEach(function(r){ var isMismatch=mismatchResults.filter(function(m){ return m.num===r.num&&m.page===r.page; }).length>0; var isDupeNum=dupeNumResults.filter(function(d){ return d.num===r.num; }).length>0; var rawAdKey=(r.ad_name||'').toUpperCase().trim()+'|'+(r.ad_trade||'').toUpperCase().trim(); var isDupeAd=rawAdKey.length>1&&dupeAdResults.filter(function(d){ return ((d.customer||'').toUpperCase().trim()+'|'+(d.trade||'').toUpperCase().trim())===rawAdKey; }).length>0; var tr=document.createElement('tr'); if(r.status==='NOT FOUND'||isMismatch) tr.className='flagrow'; else if(isDupeNum||isDupeAd) tr.className='duperow'; var pill=r.status==='NOT FOUND'?'<span class="pill pill-miss">✕ Not Found</span>':isMismatch?'<span class="pill pill-miss">⚠ Mismatch</span>':isDupeNum?'<span class="pill pill-dupe">⚠ Dup. Number</span>':isDupeAd?'<span class="pill pill-dupe">⚠ Dup. Ad</span>':'<span class="pill pill-match">✓ Match</span>'; tr.innerHTML='<td>'+r.page+'</td><td>'+fmtPhone(r.num)+'</td><td>'+pill+'</td>'+'<td>'+(r.rec?r.rec.customer:'—')+'</td>'+'<td>'+(r.rec?r.rec.trade:'—')+'</td>'+'<td>'+(r.rec?r.rec.zone:'—')+'</td>'+'<td>'+(r.rec?r.rec.book:'—')+'</td>'+'<td>'+(r.rec?r.rec.platform:'—')+'</td>'; tbAll.appendChild(tr); }); var tbNF=document.getElementById('tbody-notfound'); tbNF.innerHTML=''; if(notFoundResults.length===0){ tbNF.innerHTML='<tr><td colspan="3" class="empty-state">✓ No missing numbers</td></tr>'; } else { notFoundResults.forEach(function(r){ var tr=document.createElement('tr'); tr.className='flagrow'; tr.innerHTML='<td>'+r.page+'</td><td>'+fmtPhone(r.num)+'</td><td>Not in master dataset</td>'; tbNF.appendChild(tr); }); } var tbMM=document.getElementById('tbody-mismatch'); tbMM.innerHTML=''; if(mismatchResults.length===0){ tbMM.innerHTML='<tr><td colspan="4" class="empty-state">✓ No mismatches detected</td></tr>'; } else { mismatchResults.forEach(function(r){ var tr=document.createElement('tr'); tr.className='flagrow'; tr.innerHTML='<td>'+r.page+'</td><td>'+fmtPhone(r.num)+'</td>'+'<td>'+r.ad_name+' / '+r.ad_trade+'</td>'+'<td>'+r.db_name+' / '+r.db_trade+'</td>'; tbMM.appendChild(tr); }); } var tbDN=document.getElementById('tbody-dupenum'); tbDN.innerHTML=''; if(dupeNumResults.length===0){ tbDN.innerHTML='<tr><td colspan="3" class="empty-state">✓ No duplicate numbers</td></tr>'; } else { dupeNumResults.forEach(function(r){ var tr=document.createElement('tr'); tr.className='duperow'; tr.innerHTML='<td>'+fmtPhone(r.num)+'</td><td>'+r.customer+'</td><td>Pages: '+r.pages.join(', ')+'</td>'; tbDN.appendChild(tr); }); } var tbDA=document.getElementById('tbody-dupead'); tbDA.innerHTML=''; if(dupeAdResults.length===0){ tbDA.innerHTML='<tr><td colspan="3" class="empty-state">✓ No duplicate ads</td></tr>'; } else { dupeAdResults.forEach(function(r){ var tr=document.createElement('tr'); tr.className='duperow'; var detail=r.entries.map(function(e){ return 'p.'+e.page+' ('+fmtPhone(e.num)+(e.status==='NOT FOUND'?' ⚠NF':'')+')'; }).join(', '); tr.innerHTML='<td>'+r.customer+'</td><td>'+r.trade+'</td><td>'+detail+'</td>'; tbDA.appendChild(tr); }); } var tbBL=document.getElementById('tbody-blank'); tbBL.innerHTML=''; if(blankPageResults.length===0){ tbBL.innerHTML='<tr><td colspan="2" class="empty-state">✓ No blank pages detected</td></tr>'; } else { blankPageResults.forEach(function(r){ var tr=document.createElement('tr'); var isCover=(r.page===1); tr.className=isCover?'':'flagrow'; tr.innerHTML='<td>'+r.page+'</td><td>'+(isCover?'Cover page — not an ad page (expected)':'No ad content detected on this page')+'</td>'; tbBL.appendChild(tr); }); } document.getElementById('qc-results').classList.add('show'); }
+function makeCSV(rows){ return rows.map(function(r){ return r.map(function(v){ return '"'+(v||'').toString().replace(/"/g,'""')+'"'; }).join(','); }).join('\n'); }
+function downloadCSV(csv,filename){ var a=document.createElement('a'); a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(csv); a.download=filename; a.click(); }
+function exportCurrent(){ var csv,filename; if(currentReport==='all'){ var rows=[['Page','Number','Status','Customer','Trade','Zone','Book','Platform']]; baseResults.forEach(function(r){ rows.push([r.page,r.num,r.status,r.rec?r.rec.customer:'',r.rec?r.rec.trade:'',r.rec?r.rec.zone:'',r.rec?r.rec.book:'',r.rec?r.rec.platform:'']); }); csv=makeCSV(rows); filename='qc_full_report.csv'; } else if(currentReport==='notfound'){ var rows=[['Page','Number','Note']]; notFoundResults.forEach(function(r){ rows.push([r.page,r.num,'Not in master dataset']); }); csv=makeCSV(rows); filename='qc_not_found.csv'; } else if(currentReport==='mismatch'){ var rows=[['Page','Number','Ad Shows - Name','Ad Shows - Trade','DB Has - Customer','DB Has - Trade']]; mismatchResults.forEach(function(r){ rows.push([r.page,r.num,r.ad_name,r.ad_trade,r.db_name,r.db_trade]); }); csv=makeCSV(rows); filename='qc_mismatches.csv'; } else if(currentReport==='dupenum'){ var rows=[['Number','Customer','Pages']]; dupeNumResults.forEach(function(r){ rows.push([r.num,r.customer,r.pages.join(', ')]); }); csv=makeCSV(rows); filename='qc_duplicate_numbers.csv'; } else if(currentReport==='dupead'){ var rows=[['Customer','Trade','Pages and Numbers']]; dupeAdResults.forEach(function(r){ rows.push([r.customer,r.trade,r.entries.map(function(e){ return 'p.'+e.page+' ('+e.num+')'; }).join(', ')]); }); csv=makeCSV(rows); filename='qc_duplicate_ads.csv'; } else if(currentReport==='blank'){ var rows=[['Page','Note']]; blankPageResults.forEach(function(r){ rows.push([r.page,r.page===1?'Cover page — not an ad page (expected)':'No ad content detected']); }); csv=makeCSV(rows); filename='qc_blank_pages.csv'; } if(csv) downloadCSV(csv,filename); }
+function exportAll(){ var rows=[['Page','Number','Status','Customer','Trade','Zone','Book','Platform']]; baseResults.forEach(function(r){ rows.push([r.page,r.num,r.status,r.rec?r.rec.customer:'',r.rec?r.rec.trade:'',r.rec?r.rec.zone:'',r.rec?r.rec.book:'',r.rec?r.rec.platform:'']); }); downloadCSV(makeCSV(rows),'qc_full_report.csv'); setTimeout(function(){ var r2=[['Page','Number','Note']]; notFoundResults.forEach(function(r){ r2.push([r.page,r.num,'Not in master dataset']); }); downloadCSV(makeCSV(r2),'qc_not_found.csv'); },300); setTimeout(function(){ var r3=[['Page','Number','Ad Name','Ad Trade','DB Customer','DB Trade']]; mismatchResults.forEach(function(r){ r3.push([r.page,r.num,r.ad_name,r.ad_trade,r.db_name,r.db_trade]); }); downloadCSV(makeCSV(r3),'qc_mismatches.csv'); },600); setTimeout(function(){ var r4=[['Number','Customer','Pages']]; dupeNumResults.forEach(function(r){ r4.push([r.num,r.customer,r.pages.join(', ')]); }); downloadCSV(makeCSV(r4),'qc_duplicate_numbers.csv'); },900); setTimeout(function(){ var r5=[['Customer','Trade','Pages and Numbers']]; dupeAdResults.forEach(function(r){ r5.push([r.customer,r.trade,r.entries.map(function(e){ return 'p.'+e.page+' ('+e.num+')'; }).join(', ')]); }); downloadCSV(makeCSV(r5),'qc_duplicate_ads.csv'); },1200); setTimeout(function(){ var r6=[['Page','Note']]; blankPageResults.forEach(function(r){ r6.push([r.page,r.page===1?'Cover page — not an ad page (expected)':'No ad content detected']); }); downloadCSV(makeCSV(r6),'qc_blank_pages.csv'); },1500); }
+function resetQC(){ document.getElementById('qc-results').classList.remove('show'); uploadZone.style.display='block'; pdfFile.value=''; baseResults=[]; notFoundResults=[]; mismatchResults=[]; dupeNumResults=[]; dupeAdResults=[]; blankPageResults=[]; }
+
+// ── RUN LIST MATCHER ──────────────────────────────────────────────────────
+var rlUploadZone=document.getElementById('rl-upload-zone'), rlFileEl=document.getElementById('rl-pdf');
+rlUploadZone.addEventListener('dragover',function(e){ e.preventDefault(); rlUploadZone.classList.add('drag'); });
+rlUploadZone.addEventListener('dragleave',function(){ rlUploadZone.classList.remove('drag'); });
+rlUploadZone.addEventListener('drop',function(e){ e.preventDefault(); rlUploadZone.classList.remove('drag'); if(e.dataTransfer.files[0]) parseRunList(e.dataTransfer.files[0]); });
+rlFileEl.addEventListener('change',function(){ if(rlFileEl.files[0]) parseRunList(rlFileEl.files[0]); rlFileEl.value=''; });
+
+async function parseRunList(file){
+ if(!ready){ alert('Records still loading — try again in a moment.'); return; }
+ rlUploadZone.style.display='none';
+ document.getElementById('rl-results').classList.remove('show');
+ var prog=document.getElementById('rl-progress'); prog.classList.add('show');
+ document.getElementById('rl-stage').textContent='Reading PDF...';
+ document.getElementById('rl-detail').textContent=file.name;
+ try {
+  var ab=await file.arrayBuffer();
+  var pdf=await pdfjsLib.getDocument({ data:ab }).promise;
+  var parsedRows=[], detectedZone=null;
+  var col1End=0, col2End=0, col3End=0;
+
+  for(var p=1; p<=pdf.numPages; p++){
+   var page=await pdf.getPage(p);
+   var content=await page.getTextContent();
+   var items=content.items;
+   var vp=page.getViewport({ scale:1 });
+
+   if(p===1){
+    // Sort top-to-bottom, scan first lines for zone
+    var sorted=items.slice().sort(function(a,b){ return b.transform[5]-a.transform[5]; });
+    var lineGroups={};
+    sorted.forEach(function(item){ var y=Math.round(item.transform[5]); if(!lineGroups[y]) lineGroups[y]=[]; lineGroups[y].push(item.str); });
+    var ys=Object.keys(lineGroups).map(Number).sort(function(a,b){ return b-a; });
+    for(var li=0;li<Math.min(8,ys.length);li++){
+     var lineStr=lineGroups[ys[li]].join(' ');
+     var z=detectZone(lineStr);
+     if(z){ detectedZone=z; break; }
+    }
+    // Find column header row for x-position detection
+    var hdrItems=items.filter(function(i){ var t=(i.str||'').toUpperCase(); return t.indexOf('CUSTOMER')>-1||t.indexOf('CLIENT')>-1||t.indexOf('TRADE')>-1; });
+    if(hdrItems.length>=2){
+     hdrItems.sort(function(a,b){ return a.transform[4]-b.transform[4]; });
+     col1End=hdrItems.length>1?(hdrItems[0].transform[4]+hdrItems[1].transform[4])/2:vp.width*0.40;
+     col2End=hdrItems.length>2?(hdrItems[1].transform[4]+hdrItems[2].transform[4])/2:vp.width*0.60;
+     col3End=hdrItems.length>3?(hdrItems[2].transform[4]+hdrItems[3].transform[4])/2:vp.width*0.75;
+    } else { col1End=vp.width*0.40; col2End=vp.width*0.60; col3End=vp.width*0.75; }
+   }
+
+   // Group by Y line
+   var lines={};
+   items.forEach(function(item){ if(!item.str||!item.str.trim()) return; var y=Math.round(item.transform[5]); if(!lines[y]) lines[y]=[]; lines[y].push({ x:item.transform[4], str:item.str.trim() }); });
+   var lineYs=Object.keys(lines).map(Number).sort(function(a,b){ return b-a; });
+   var passedHeader=(p>1);
+
+   lineYs.forEach(function(y){
+    var lineItems=lines[y].sort(function(a,b){ return a.x-b.x; });
+    var lineStr=lineItems.map(function(i){ return i.str; }).join(' ');
+    // Skip zone header and column header rows on page 1
+    if(!passedHeader){
+     var upper=lineStr.toUpperCase();
+     if(detectZone(lineStr)){ return; }
+     if(upper.indexOf('CUSTOMER')>-1||upper.indexOf('CLIENT')>-1||upper.indexOf('TRADE')>-1){ passedHeader=true; return; }
+     return;
+    }
+    if(/^\d+$/.test(lineStr.trim())) return; // page numbers
+    var c1=[],c2=[],c3=[],c4=[];
+    lineItems.forEach(function(item){ if(item.x<col1End) c1.push(item.str); else if(item.x<col2End) c2.push(item.str); else if(item.x<col3End) c3.push(item.str); else c4.push(item.str); });
+    var customer=c1.join(' ').trim(), trade=c2.join(' ').trim(), size=c3.join(' ').trim(), notes=c4.join(' ').trim();
+    if(!customer||/^\d+$/.test(customer)) return;
+    parsedRows.push({ customer:customer, trade:trade, size:size, notes:notes });
+   });
+  }
+
+  prog.classList.remove('show');
+
+  if(!detectedZone){ alert('Could not detect zone from PDF header. Make sure the run list has a zone label at the top (e.g. "C - VTR", "H - NOC").'); rlUploadZone.style.display='block'; return; }
+  if(parsedRows.length===0){ alert('No data rows found in PDF. Try re-uploading.'); rlUploadZone.style.display='block'; return; }
+
+  rlZone=detectedZone;
+  runRLMatch(parsedRows);
+
+ } catch(err){ document.getElementById('rl-progress').classList.remove('show'); rlUploadZone.style.display='block'; alert('Failed to parse run list: '+err.message); }
+}
+
+function runRLMatch(rows){
+ // Filter master records by zone field first, fall back to area code
+ var zoneCodes=rlZone.zoneCodes;
+ var areaCodes=rlZone.areaCodes;
+
+ var zoneRecords=records.filter(function(r){
+  // Primary: zone field match
+  var rZone=(r.zone||'').toUpperCase().trim();
+  var zoneMatch=zoneCodes.some(function(zc){ return rZone===zc.toUpperCase()||rZone.indexOf(zc.toUpperCase())>-1; });
+  if(zoneMatch) return true;
+  // Fallback: area code from tracking number first 3 digits
+  var tn=String(r.tracking_number||'').replace(/\D/g,'');
+  var ac=tn.length>=10?tn.slice(0,3):'';
+  return areaCodes.indexOf(ac)>-1;
+ });
+
+ rlMatchResults=[];
+ rows.forEach(function(row){
+  // Match on customer name AND trade within the zone
+  var matches=zoneRecords.filter(function(rec){
+   return wordMatch(row.customer,rec.customer) && tradeMatch(row.trade,rec.trade);
+  });
+  if(matches.length===0){
+   rlMatchResults.push({ row:row, rec:null, matched:false });
+  } else {
+   matches.forEach(function(rec){
+    rlMatchResults.push({ row:row, rec:rec, matched:true });
+   });
+  }
+ });
+ renderRL();
+}
+
+function renderRL(){
+ document.getElementById('rl-zone-label').textContent=rlZone.label;
+ document.getElementById('rl-zone-codes').textContent='Area codes: '+rlZone.areaCodes.join(', ');
+ var matched=rlMatchResults.filter(function(r){ return r.matched; }).length;
+ var unmatched=rlMatchResults.filter(function(r){ return !r.matched; }).length;
+ var uniqueRows=new Set(rlMatchResults.map(function(r){ return r.row.customer+'|'+r.row.trade; })).size;
+ document.getElementById('rl-sc-matched').textContent=matched;
+ document.getElementById('rl-sc-unmatched').textContent=unmatched;
+ document.getElementById('rl-sc-total').textContent=uniqueRows;
+ var tbody=document.getElementById('rl-tbody'); tbody.innerHTML='';
+ rlMatchResults.forEach(function(r){
+  var tr=document.createElement('tr'); tr.className=r.matched?'rl-matched':'rl-unmatched';
+  tr.innerHTML='<td>'+esc(r.row.customer)+'</td>'
+   +'<td>'+esc(r.row.trade)+'</td>'
+   +'<td style="text-align:center">'+esc(r.row.size)+'</td>'
+   +'<td>'+(r.rec?fmtPhone(r.rec.tracking_number):'<strong>NO MATCH</strong>')+'</td>'
+   +'<td>'+(r.rec?(r.rec.target_number||'—'):'—')+'</td>'
+   +'<td>'+(r.rec?(r.rec.zone||'—'):'—')+'</td>'
+   +'<td>'+(r.rec?(r.rec.platform||'—'):'—')+'</td>'
+   +'<td style="font-size:10px;color:var(--text-dim)">'+esc(r.row.notes)+'</td>';
+  tbody.appendChild(tr);
+ });
+ document.getElementById('rl-results').classList.add('show');
+}
+
+function rlExportCSV(){
+ if(!rlMatchResults.length){ alert('No results to export.'); return; }
+ var rows=[['Customer','Trade','Size','Tracking Number','Target Number','Zone','Platform','Match Status','Run List Notes']];
+ rlMatchResults.forEach(function(r){
+  rows.push([r.row.customer,r.row.trade,r.row.size,r.rec?r.rec.tracking_number:'',r.rec?(r.rec.target_number||''):'',r.rec?(r.rec.zone||''):'',r.rec?(r.rec.platform||''):'',r.matched?'MATCHED':'NO MATCH',r.row.notes]);
+ });
+ var date=new Date().toISOString().slice(0,10);
+ downloadCSV(makeCSV(rows),'run-list-matched-'+rlZone.label.replace(/[\s\/]/g,'')+'-'+date+'.csv');
+}
+
+function resetRL(){ document.getElementById('rl-results').classList.remove('show'); rlUploadZone.style.display='block'; rlFileEl.value=''; rlMatchResults=[]; rlZone=null; }
+
+// ── AUTH ──────────────────────────────────────────────────────────────────
+function saveClaudeKey(){ var k=document.getElementById('claude-key-input').value.trim(); if(!k){ alert('Please paste your Anthropic API key'); return; } localStorage.setItem('ts2_claude_key',k); CLAUDE_KEY=k; document.getElementById('key-setup').style.display='none'; alert('Key saved. You can now use the Booklet QC scanner.'); }
+if(!CLAUDE_KEY){ window.addEventListener('DOMContentLoaded',function(){ document.getElementById('key-setup').style.display='block'; }); }
+
+// ── LOAD RECORDS ──────────────────────────────────────────────────────────
+function processRecords(json){
+ if(!json.records){ setLookupStatus('Failed to load records','err'); setConn('err','Connection failed'); ['s-total','s-cs','s-cv'].forEach(function(id){ document.getElementById(id).textContent='ERR'; }); return; }
+ records=json.records.map(function(r){ return { tracking_number:r.tn||r.tracking_number||'', platform:r.platform||'', book:r.book||'', customer:r.customer||'', trade:r.trade||'', zone:r.zone||'', area_code:r.area_code||'', target_number:r.target||r.target_number||'', source:r.source||'', convirza_tn_id:r.conv_id||r.convirza_tn_id||'', convirza_tn_name:r.conv_name||r.convirza_tn_name||'', convirza_campaign:r.conv_campaign||r.convirza_campaign||'', convirza_status:r.conv_status||r.convirza_status||'' }; });
+ ready=true;
+ var cs=records.filter(function(r){ return (r.platform||'').toUpperCase()!=='CONVIRZA'; }).length;
+ var cv=records.filter(function(r){ return (r.platform||'').toUpperCase()==='CONVIRZA'; }).length;
+ setStat('s-total',records.length); setStat('s-cs',cs); setStat('s-cv',cv);
+ btn.disabled=false;
+ setLookupStatus('Ready — '+records.length.toLocaleString()+' records loaded','ok');
+ setConn('ok',records.length.toLocaleString()+' records');
+}
+(function(){ try { var script=document.createElement('script'); script.src=BACKEND+'?action=getAllRecords&callback=processRecords'; script.onerror=function(){ setLookupStatus('Failed to load records','err'); setConn('err','Connection failed'); ['s-total','s-cs','s-cv'].forEach(function(id){ document.getElementById(id).textContent='ERR'; }); }; document.head.appendChild(script); } catch(e){ setLookupStatus('Failed to load records','err'); setConn('err','Connection failed'); ['s-total','s-cs','s-cv'].forEach(function(id){ document.getElementById(id).textContent='ERR'; }); } })();
+</script>
+</body>
+</html>
